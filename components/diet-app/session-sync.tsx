@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useSession } from "next-auth/react";
 import {
+  clearDietAppResetPending,
   DAILYOK_LOCAL_EVENT,
   DIET_APP_STORAGE_KEYS,
   finalizeUnrecordedRuleDays,
@@ -125,10 +126,55 @@ export function SessionSync() {
     let cancelled = false;
 
     if (isDietAppResetPending()) {
-      fetch("/api/dailyok/snapshot", { method: "DELETE" }).catch(() => {
-        // Keep the reset marker so deletion can be retried on the next authenticated load.
-      });
-      return;
+      const finishPendingReset = async () => {
+        try {
+          const response = await fetch("/api/dailyok/snapshot", { method: "DELETE" });
+          const payload = (await response.json().catch(() => null)) as {
+            ok?: boolean;
+          } | null;
+
+          if (cancelled || !response.ok || payload?.ok !== true) {
+            return;
+          }
+
+          const verificationResponse = await fetch("/api/dailyok/snapshot", {
+            cache: "no-store",
+          });
+          const verification = (await verificationResponse.json().catch(() => null)) as {
+            hasServerData?: boolean;
+          } | null;
+
+          if (
+            cancelled ||
+            !verificationResponse.ok ||
+            verification?.hasServerData === true
+          ) {
+            return;
+          }
+
+          clearDietAppResetPending({ serverDeletionVerified: true });
+
+          const localSnapshot = readLocalSnapshot();
+
+          if (hasLocalData(localSnapshot)) {
+            await fetch("/api/dailyok/snapshot", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(localSnapshot),
+            });
+          }
+        } catch {
+          // Keep the reset marker so deletion is retried on the next authenticated load.
+        }
+      };
+
+      void finishPendingReset();
+
+      return () => {
+        cancelled = true;
+      };
     }
 
     fetch("/api/dailyok/snapshot")
