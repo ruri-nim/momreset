@@ -102,7 +102,6 @@ function queueServerSync() {
           return;
         }
         console.warn("Daily OK server sync skipped", error);
-        // Guests or offline users can keep using local storage without interruption.
       })
       .finally(() => {
         if (syncAbortController === controller) {
@@ -359,8 +358,16 @@ export function markDietAppResetPending() {
   window.localStorage.setItem(DAILYOK_RESET_PENDING_KEY, "1");
 }
 
-export function clearDietAppResetPending() {
+export function clearDietAppResetPending(options?: {
+  serverDeletionVerified?: boolean;
+}) {
   if (typeof window === "undefined") {
+    return;
+  }
+
+  // Onboarding also calls this helper. Never release the reset lock until
+  // Firebase deletion has been completed and verified by SessionSync.
+  if (!options?.serverDeletionVerified) {
     return;
   }
 
