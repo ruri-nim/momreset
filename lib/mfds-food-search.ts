@@ -6,7 +6,7 @@ const RECIPE_API_BASE = "https://openapi.foodsafetykorea.go.kr/api";
 const NUTRITION_API_BASE = "https://apis.data.go.kr/1471000/FoodNtrCpntDbInfo02";
 const DEFAULT_NUTRITION_API_KEY =
   "8ceb32d6e436c07b0a87375c0b7a4b8e8816a798ed2dbc740d456d7814e08220";
-const RESULT_LIMIT = 20;
+const NUTRITION_RESULT_LIMIT = 500;
 
 const synonymGroups = [
   ["계란", "달걀"],
@@ -189,7 +189,7 @@ async function fetchNutritionMatches(query: string) {
   const params = new URLSearchParams({
     serviceKey: apiKey,
     pageNo: "1",
-    numOfRows: "100",
+    numOfRows: String(NUTRITION_RESULT_LIMIT),
     type: "json",
     FOOD_NM_KR: query,
   });
@@ -202,7 +202,7 @@ async function fetchNutritionMatches(query: string) {
     try {
       const response = await fetch(url, {
         cache: "no-store",
-        signal: AbortSignal.timeout(7_000),
+        signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) continue;
       const items = nutritionItems(await response.json())
@@ -253,8 +253,7 @@ export async function searchMfdsFoods(query: string) {
   }
 
   const results = [...byName.values()]
-    .sort((left, right) => score(right, variants) - score(left, variants))
-    .slice(0, RESULT_LIMIT);
+    .sort((left, right) => score(right, variants) - score(left, variants));
   if (results.length) return results;
 
   return mockFoodSearchResults.filter((item) => matches(item, variants));
