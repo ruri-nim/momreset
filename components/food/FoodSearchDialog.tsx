@@ -13,6 +13,7 @@ interface FoodSearchDialogProps {
   open: boolean;
   onClose: () => void;
   onAddMeal: (meal: MealRecord) => void;
+  initialMealCategory?: MealCategory;
 }
 
 const RESULTS_PER_PAGE = 10;
@@ -21,6 +22,7 @@ export default function FoodSearchDialog({
   open,
   onClose,
   onAddMeal,
+  initialMealCategory = "점심",
 }: FoodSearchDialogProps) {
   const mealCategories: MealCategory[] = ["아침", "점심", "저녁", "간식"];
   const [query, setQuery] = useState("");
@@ -38,14 +40,14 @@ export default function FoodSearchDialog({
     }
 
     setQuery("");
-    setMealCategory("점심");
+    setMealCategory(initialMealCategory);
     setResults([]);
     setLoading(false);
     setErrorMessage("");
     setSelectedItem(null);
     setSelectedConsumedGrams("");
     setResultPage(0);
-  }, [open]);
+  }, [initialMealCategory, open]);
 
   const resultPageCount = Math.ceil(results.length / RESULTS_PER_PAGE);
   const visibleResults = results.slice(
@@ -194,16 +196,18 @@ export default function FoodSearchDialog({
             </div>
 
             <div className="mt-4">
-              <label className="mb-2 block text-sm font-semibold text-ink">섭취량(g)</label>
-              <Input
-                type="number"
-                min="0"
-                step="1"
-                value={selectedConsumedGrams}
-                onChange={(event) => setSelectedConsumedGrams(event.target.value)}
-                placeholder="예: 180"
-              />
-            </div>
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-ink">섭취량(g)</label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={selectedConsumedGrams}
+                  onChange={(event) => setSelectedConsumedGrams(event.target.value)}
+                  placeholder="예: 180"
+                />
+              </div>
+              </div>
 
             <div className="mt-4 rounded-2xl bg-peach/70 px-4 py-3 text-sm text-muted">
               {mealCategory}으로 저장되고,

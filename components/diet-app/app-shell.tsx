@@ -16,6 +16,13 @@ export function AppShell({
   description,
   embedded = false,
 }: AppShellProps) {
+  const headerTitleSize =
+    title.length >= 10
+      ? "clamp(22px, 6.1vw, 27px)"
+      : title.length >= 8
+        ? "clamp(30px, 8.8vw, 38px)"
+        : "clamp(32px, 10vw, 44px)";
+
   if (embedded) {
     return (
       <main className="w-full bg-transparent px-1 pb-6">
@@ -45,22 +52,24 @@ export function AppShell({
           className="relative mb-4 min-h-[112px] overflow-hidden rounded-[24px] border shadow-soft sm:mb-6 sm:min-h-[128px] sm:rounded-[30px]"
           style={{
             backgroundImage: "url('/dailyok-header-character.png')",
-            backgroundPosition: "center",
+            backgroundPosition: "left center",
             backgroundRepeat: "no-repeat",
             backgroundSize: "cover",
             borderColor: "rgba(245, 197, 176, 0.9)",
             boxShadow: "0 14px 28px rgba(188, 129, 94, 0.14)",
           }}
         >
-          <div className="absolute inset-y-0 left-0 w-[48%] bg-[linear-gradient(90deg,rgba(255,249,218,0.42),rgba(255,249,218,0.12),transparent)]" />
-          <div className="absolute left-[6%] top-1/2 w-[38%] -translate-y-1/2">
+          <div className="absolute inset-y-0 left-0 w-[52%] bg-[linear-gradient(90deg,rgba(255,249,218,0.42),rgba(255,249,218,0.12),transparent)]" />
+          <div className="absolute left-[16%] top-[43%] w-[43%] -translate-y-1/2">
             <h1
-              className="whitespace-nowrap text-[clamp(25px,7.4vw,34px)] font-black uppercase leading-none text-ink"
+              className="whitespace-nowrap font-black uppercase leading-none text-ink"
               style={{
+                fontSize: headerTitleSize,
                 fontFamily:
                   '"Chalkboard SE", "Marker Felt", "Trebuchet MS", "Pretendard", sans-serif',
                 letterSpacing: "-0.045em",
                 textShadow: "2px 3px 0 rgba(113, 84, 63, 0.10)",
+                transformOrigin: "left center",
               }}
             >
               {title}

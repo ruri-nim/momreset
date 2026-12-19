@@ -1,14 +1,16 @@
 import { commonFoodCatalog } from "@/lib/common-food-catalog";
+import dishes from "./mfds-dishes.json";
 import { mockFoodSearchResults } from "@/lib/mock-data";
 import type { FoodSearchItem } from "@/types/food";
 
 const RECIPE_API_BASE = "https://openapi.foodsafetykorea.go.kr/api";
-const NUTRITION_API_BASE = "https://apis.data.go.kr/1471000/FoodNtrCpntDbInfo02";
+const NUTRITION_API_BASE = "https://apis.data.go.kr/1471000/FoodNtrCpntDbInfo03/getFoodNtrCpntDbInq03";
 const DEFAULT_NUTRITION_API_KEY =
   "8ceb32d6e436c07b0a87375c0b7a4b8e8816a798ed2dbc740d456d7814e08220";
 const NUTRITION_RESULT_LIMIT = 500;
 
 const synonymGroups = [
+  ["초밥", "스시"],
   ["계란", "달걀"],
   ["후라이", "프라이"],
   ["김치찌개", "김치 찌개"],
@@ -131,7 +133,7 @@ function nutritionItems(payload: unknown) {
     data.response && typeof data.response === "object"
       ? (data.response as Record<string, unknown>)
       : undefined;
-  const body = (data.body ?? response?.body ?? data.FoodNtrCpntDbInfo02) as
+  const body = (data.body ?? response?.body ?? data.FoodNtrCpntDbInfo03) as
     | Record<string, unknown>
     | undefined;
   if (!body) return [];
@@ -147,6 +149,18 @@ function nutritionItems(payload: unknown) {
   return [];
 }
 
+function estimatedPortion(name: string) {
+  if (/소스|드레싱|잼/.test(name)) return 15;
+  if (/쿠키|과자/.test(name)) return 30;
+  if (/그래놀라|시리얼|오트밀/.test(name)) return 40;
+  if (/초밥|스시/.test(name)) return 300;
+  if (/국수|냉면|우동|라면/.test(name)) return 500;
+  if (/비빔밥|덮밥|볶음밥/.test(name)) return 400;
+  if (/찌개|국밥/.test(name)) return 500;
+  if (/팬케이크|핫케이크/.test(name)) return 150;
+  return undefined;
+}
+
 function mapNutritionItem(item: Record<string, unknown>): FoodSearchItem | null {
   const rawName = String(item.FOOD_NM_KR ?? item.DESC_KOR ?? "").trim();
   if (!rawName) return null;
@@ -159,13 +173,14 @@ function mapNutritionItem(item: Record<string, unknown>): FoodSearchItem | null 
   const baseGrams =
     positiveNumber(item.SERVING_SIZE) ??
     positiveNumber(item.SERV_SIZE) ??
-    positiveNumber(item.Z10500) ??
     100;
-  const suggestedGrams =
+  const portion =
     positiveNumber(item.DISH_ONE_SERVING) ??
     positiveNumber(item.NUTRI_AMOUNT_SERVING) ??
     (String(item.DB_GRP_NM ?? "") === "음식" ? positiveNumber(item.Z10500) : undefined);
 
+  const estimate = !portion || portion === 100 ? estimatedPortion(name) : undefined;
+  const suggestedGrams = estimate ?? portion;
   return {
     id: `nutrition-${String(item.FOOD_CD ?? rawName)}`,
     name,
@@ -175,7 +190,7 @@ function mapNutritionItem(item: Record<string, unknown>): FoodSearchItem | null 
     fat: toNumber(item.AMT_NUM4) ?? toNumber(item.FATCE),
     servingSize: `${baseGrams}g`,
     suggestedServingGrams: suggestedGrams,
-    suggestedServingLabel: suggestedGrams ? "1인분" : undefined,
+    suggestedServingLabel: estimate ? "예상 1회분" : suggestedGrams ? "1인분" : undefined,
     hydrationFriendly: hydrationFriendly(rawName),
   };
 }
@@ -193,25 +208,17 @@ async function fetchNutritionMatches(query: string) {
     type: "json",
     FOOD_NM_KR: query,
   });
-  const urls = [
-    `${NUTRITION_API_BASE}/getFoodNtrCpntDbInq02?${params}`,
-    `${NUTRITION_API_BASE}?${params}`,
-  ];
-
-  for (const url of urls) {
-    try {
-      const response = await fetch(url, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!response.ok) continue;
-      const items = nutritionItems(await response.json())
-        .map(mapNutritionItem)
-        .filter((item): item is FoodSearchItem => item !== null);
-      if (items.length) return items;
-    } catch {
-      continue;
-    }
+  try {
+    const response = await fetch(`${NUTRITION_API_BASE}?${params}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (response.ok) return nutritionItems(await response.json())
+      .map(mapNutritionItem)
+      .filter((item): item is FoodSearchItem => item !== null);
+    console.warn("MFDS nutrition HTTP", response.status);
+  } catch {
+    console.warn("MFDS nutrition unavailable");
   }
   return [];
 }
@@ -220,7 +227,7 @@ function matches(item: FoodSearchItem, variants: string[]) {
   const name = item.name.replace(/\s+/g, "");
   return variants.some((variant) => {
     const query = variant.replace(/\s+/g, "");
-    return name.includes(query) || query.includes(name);
+    return name.includes(query) || name.replaceAll("·", "").includes(query);
   });
 }
 
@@ -228,18 +235,30 @@ function score(item: FoodSearchItem, variants: string[]) {
   const name = item.name.replace(/\s+/g, "");
   return variants.reduce((best, variant) => {
     const query = variant.replace(/\s+/g, "");
+    const representative = item.id.startsWith("nutrition-D1");
+    if (name === query && item.id.startsWith("common-")) return Math.max(best, 240);
+    if (representative && name === query) return Math.max(best, 230);
+    if (representative && (name.endsWith("·" + query) || name === query + "·모듬")) {
+      return Math.max(best, 220);
+    }
     if (name === query) return Math.max(best, 200);
+    if (name.endsWith("·" + query) || name === query + "·모듬") return Math.max(best, 190);
+    if (representative && name.includes(query)) return Math.max(best, 170);
     if (name.startsWith(query)) return Math.max(best, 150);
     if (name.includes(query)) return Math.max(best, 100);
     return best;
   }, 0) - name.length * 0.1;
 }
 
+// 식약처 식품영양성분DB정보 https://www.data.go.kr/data/15127578/openapi.do
+// Keep representative dishes ahead of branded duplicates during outages.
+const localDishes = dishes.map(mapNutritionItem)
+  .filter((item): item is FoodSearchItem => item !== null);
+
 export async function searchMfdsFoods(query: string) {
   const variants = buildSearchVariants(query);
   if (!variants.length) return commonFoodCatalog.slice(0, 8);
 
-  const local = commonFoodCatalog.filter((item) => matches(item, variants));
   const recipeRequests = variants.map(fetchRecipeMatches);
   const nutritionRequests = variants.map(fetchNutritionMatches);
   const settled = await Promise.allSettled([...recipeRequests, ...nutritionRequests]);
@@ -248,8 +267,8 @@ export async function searchMfdsFoods(query: string) {
   );
 
   const byName = new Map<string, FoodSearchItem>();
-  for (const item of [...local, ...remote]) {
-    if (matches(item, variants)) byName.set(item.name, item);
+  for (const item of [...commonFoodCatalog, ...remote.filter(i => i.id.startsWith("nutrition-D1")), ...localDishes, ...remote]) {
+    if (!byName.has(item.name) && matches(item, variants)) byName.set(item.name, item);
   }
 
   const results = [...byName.values()]

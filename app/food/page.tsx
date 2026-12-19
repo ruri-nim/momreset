@@ -25,6 +25,12 @@ import type { MealRecord } from "@/types/food";
 type MealSection = "아침" | "점심" | "저녁" | "간식";
 
 const mealSections: MealSection[] = ["아침", "점심", "저녁", "간식"];
+const mealSectionEmoji: Record<MealSection, string> = {
+  아침: "☀️",
+  점심: "🥪",
+  저녁: "🌙",
+  간식: "🍓",
+};
 
 function getSectionFromMealType(mealType: string): MealSection {
   if (mealType === "breakfast") return "아침";
@@ -55,6 +61,7 @@ export default function FoodPage() {
   const [manualMealSection, setManualMealSection] = useState<MealSection>("간식");
   const [foodList, setFoodList] = useState<DietFoodItem[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMealSection, setSearchMealSection] = useState<MealSection>("점심");
   const [manualOpen, setManualOpen] = useState(false);
   const [editingFoodId, setEditingFoodId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
@@ -188,6 +195,11 @@ export default function FoodPage() {
     updateFoodList((prev) => [nextFood, ...prev]);
   };
 
+  const handleOpenSearch = (section: MealSection) => {
+    setSearchMealSection(section);
+    setSearchOpen(true);
+  };
+
   const handleDeleteFood = (id: string) => {
     updateFoodList((prev) => prev.filter((item) => item.id !== id));
   };
@@ -316,89 +328,91 @@ export default function FoodPage() {
         </Badge>
       </div>
 
-      <Card>
-        <div className="flex items-end justify-between gap-4">
+      <section>
+        <div className="mb-3 flex items-end justify-between gap-3 px-1">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-muted">
               {isToday ? "Today foods" : "Food log"}
             </p>
-            <h2 className="mt-2 text-xl font-semibold text-ink">{dateLabel} 기록한 음식</h2>
-            <p className="mt-1 text-sm text-muted">
-              {dateLabel} 먹은 음식이 여기에 차곡차곡 쌓여요.
-            </p>
+            <h2 className="mt-2 text-xl font-semibold text-ink">{dateLabel} 식사</h2>
           </div>
-          <div className="rounded-full bg-sage/80 px-4 py-2 text-sm font-semibold text-ink">
-            {recordedSections.length ? recordedSections.join(" · ") : "아직 기록 없음"}
-          </div>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button onClick={() => setSearchOpen(true)} className="px-5">
-            음식 검색으로 추가
-          </Button>
           <Button variant="secondary" onClick={() => setManualOpen(true)}>
             직접 입력
           </Button>
         </div>
-      </Card>
 
-      <Card>
-        {todayFoodList.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">아직 저장된 음식이 없어요.</p>
-        ) : (
-          <div className="mt-4 space-y-5">
-            {groupedFoods.map(({ section, items, total }) =>
-              items.length ? (
-                <div key={section}>
-                  <div className="mb-3 flex items-center justify-between">
-                    <div>
-                      <h3 className="text-base font-semibold text-ink">{section}</h3>
-                      <p className="text-xs text-muted">{items.length}개 기록</p>
-                    </div>
-                    <div className="rounded-full bg-peach px-3 py-1 text-xs font-semibold text-ink">
-                      {total} kcal
-                    </div>
-                  </div>
+        <div className="space-y-3">
+          {groupedFoods.map(({ section, items, total }) => (
+            <Card key={section} className="p-0 sm:p-0">
+              <button
+                type="button"
+                onClick={() => handleOpenSearch(section)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left"
+                aria-label={`${section} 음식 검색하기`}
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-peach text-xl">
+                    {mealSectionEmoji[section]}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-base font-semibold text-ink">{section}</span>
+                    <span className="mt-0.5 block text-xs text-muted">
+                      {items.length ? `${items.length}개 기록` : "눌러서 음식 추가"}
+                    </span>
+                  </span>
+                </span>
+                <span className="whitespace-nowrap rounded-full bg-peach px-3 py-1.5 text-xs font-semibold text-ink">
+                  {items.length ? `${total} kcal` : "＋ 추가"}
+                </span>
+              </button>
 
-                  <div className="space-y-3">
-                    {items.map((food) => (
-                      <div
-                        key={food.id}
-                        className="rounded-[20px] border border-line/80 bg-white/70 px-3.5 py-3 sm:flex sm:items-center sm:justify-between sm:rounded-[22px] sm:px-4"
-                      >
+              {items.length ? (
+                <div className="space-y-2 border-t border-line/70 px-3 pb-3 pt-3">
+                  {items.map((food) => (
+                    <div
+                      key={food.id}
+                      className="rounded-[18px] border border-line/70 bg-white/65 px-3 py-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold leading-5 text-ink">{food.name}</p>
                           <p className="mt-1 text-xs leading-5 text-muted">
                             {food.note ?? "직접 입력 기록"}
                           </p>
+                          {food.baseCalories && food.baseServingGrams ? (
+                            <p className="mt-1 text-[11px] leading-4 text-muted">
+                              칼로리 기준: {food.baseServingGrams}g당 {food.baseCalories} kcal
+                            </p>
+                          ) : null}
                         </div>
-                        <div className="mt-3 flex flex-wrap items-center gap-2 sm:ml-3 sm:mt-0 sm:flex-nowrap">
-                          <div className="mr-auto whitespace-nowrap rounded-full bg-sage/70 px-3 py-1 text-xs font-semibold text-ink sm:mr-0">
-                            {food.calories} kcal
-                          </div>
-                          <Button
-                            variant="secondary"
-                            className="px-3 py-2 text-xs"
-                            onClick={() => handleStartEdit(food)}
-                          >
-                            수정
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            className="px-3 py-2 text-xs"
-                            onClick={() => handleDeleteFood(food.id)}
-                          >
-                            삭제
-                          </Button>
-                        </div>
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-peach px-3 py-1 text-xs font-semibold text-ink">
+                          {food.calories} kcal
+                        </span>
                       </div>
-                    ))}
-                  </div>
+                      <div className="mt-2 flex justify-end gap-2">
+                        <Button
+                          variant="secondary"
+                          className="px-3 py-2 text-xs"
+                          onClick={() => handleStartEdit(food)}
+                        >
+                          수정
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className="px-3 py-2 text-xs"
+                          onClick={() => handleDeleteFood(food.id)}
+                        >
+                          삭제
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ) : null,
-            )}
-          </div>
-        )}
-      </Card>
+              ) : null}
+            </Card>
+          ))}
+        </div>
+      </section>
 
       <div className="grid grid-cols-2 gap-3">
         <StatCard
@@ -456,6 +470,7 @@ export default function FoodPage() {
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onAddMeal={handleAddMealFromSearch}
+        initialMealCategory={searchMealSection}
       />
 
       <Dialog
@@ -605,6 +620,13 @@ export default function FoodPage() {
             >
               섭취량(g)
             </label>
+            <div className="mb-3 rounded-2xl bg-peach/70 px-4 py-3 text-xs leading-5 text-muted">
+              칼로리 기준은{" "}
+              <span className="font-semibold text-ink">
+                {editingBaseServingGrams}g당 {editingBaseCalories} kcal
+              </span>
+              예요. 섭취량을 바꾸면 계산된 칼로리도 함께 바뀌어요.
+            </div>
             <Input
               id="editingConsumedGrams"
               type="number"

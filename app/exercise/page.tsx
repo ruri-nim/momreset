@@ -35,6 +35,7 @@ export default function ExercisePage() {
   const [editingExerciseName, setEditingExerciseName] = useState("");
   const [editingExerciseMinutes, setEditingExerciseMinutes] = useState("");
   const [editingExerciseCalories, setEditingExerciseCalories] = useState("");
+  const [editingCaloriesPerMinute, setEditingCaloriesPerMinute] = useState(0);
   const [editingLoggedAt, setEditingLoggedAt] = useState(getLocalDateKey());
   const [viewDateKey, setViewDateKey] = useState(getLocalDateKey());
   const [isEmbedded, setIsEmbedded] = useState(false);
@@ -85,16 +86,22 @@ export default function ExercisePage() {
     0,
   );
   const parsedWeight = Number(bodyWeightKg) || 55;
-  const quickExercises = exercisePresets.slice(0, 4).map((preset) => ({
-    id: preset.id,
-    name: preset.name,
-    minutes: preset.defaultMinutes,
-    burnedCalories: estimateCaloriesByExerciseName(
-      preset.name,
-      parsedWeight,
-      preset.defaultMinutes,
-    ),
-  }));
+  const quickExercises = exerciseLogs
+    .map((item, index) => ({ ...item, originalIndex: index }))
+    .sort((a, b) => {
+      const dateComparison = (b.loggedAt ?? "").localeCompare(a.loggedAt ?? "");
+      return dateComparison || a.originalIndex - b.originalIndex;
+    })
+    .filter((item, index, items) => {
+      const normalizedName = item.name.trim().toLocaleLowerCase("ko-KR");
+      return (
+        items.findIndex(
+          (candidate) =>
+            candidate.name.trim().toLocaleLowerCase("ko-KR") === normalizedName,
+        ) === index
+      );
+    })
+    .slice(0, 4);
 
   const updateExerciseLogs = (
     updater: ExerciseLogItem[] | ((prev: ExerciseLogItem[]) => ExerciseLogItem[]),
@@ -130,6 +137,7 @@ export default function ExercisePage() {
     setEditingExerciseName(item.name);
     setEditingExerciseMinutes(String(item.minutes));
     setEditingExerciseCalories(String(item.burnedCalories));
+    setEditingCaloriesPerMinute(item.minutes > 0 ? item.burnedCalories / item.minutes : 0);
     setEditingLoggedAt(item.loggedAt ?? todayKey);
   };
 
@@ -138,6 +146,7 @@ export default function ExercisePage() {
     setEditingExerciseName("");
     setEditingExerciseMinutes("");
     setEditingExerciseCalories("");
+    setEditingCaloriesPerMinute(0);
     setEditingLoggedAt(todayKey);
   };
 
@@ -319,19 +328,29 @@ export default function ExercisePage() {
         </p>
         <h2 className="mt-2 text-xl font-semibold text-ink">빠른 기록 버튼</h2>
         <p className="mt-2 text-sm leading-6 text-muted">
-          자주 하는 운동은 버튼 한 번으로 바로 기록할 수 있어요.
+          가장 최근에 기록한 서로 다른 운동 4개를 그대로 다시 추가할 수 있어요.
         </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {quickExercises.map((item) => (
-            <Button
-              key={item.id}
-              variant="secondary"
-              onClick={() => handleQuickAdd(item)}
-            >
-              {item.name} · {item.minutes}분 · {item.burnedCalories}kcal
-            </Button>
-          ))}
-        </div>
+        {quickExercises.length ? (
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {quickExercises.map((item) => (
+              <Button
+                key={item.id}
+                variant="secondary"
+                className="h-auto min-h-16 flex-col items-start justify-center whitespace-normal px-4 py-3 text-left"
+                onClick={() => handleQuickAdd(item)}
+              >
+                <span className="block w-full truncate">{item.name}</span>
+                <span className="mt-1 text-xs font-medium text-muted">
+                  {item.minutes}분 · {item.burnedCalories} kcal
+                </span>
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-4 rounded-2xl bg-peach/60 px-4 py-3 text-sm text-muted">
+            운동을 한 번 기록하면 최근 운동이 여기에 생겨요.
+          </p>
+        )}
       </Card>
 
       <Dialog
@@ -398,6 +417,9 @@ export default function ExercisePage() {
             <Input
               id="exerciseMinutes"
               type="number"
+              inputMode="numeric"
+              min="1"
+              step="1"
               value={exerciseMinutes}
               onChange={(event) => {
                 setExerciseMinutes(event.target.value);
@@ -498,6 +520,9 @@ export default function ExercisePage() {
             <Input
               id="editingExerciseMinutes"
               type="number"
+              inputMode="numeric"
+              min="1"
+              step="1"
               value={editingExerciseMinutes}
               onChange={(event) => {
                 const nextMinutes = event.target.value;
@@ -506,13 +531,9 @@ export default function ExercisePage() {
                   Number(bodyWeightKg),
                   Number(nextMinutes),
                 );
-                const proportionalCalories =
-                  Number(editingExerciseMinutes) > 0
-                    ? Math.round(
-                        (Number(editingExerciseCalories) * Number(nextMinutes)) /
-                          Number(editingExerciseMinutes),
-                      )
-                    : 0;
+                const proportionalCalories = Math.round(
+                  editingCaloriesPerMinute * Number(nextMinutes),
+                );
                 setEditingExerciseMinutes(nextMinutes);
                 setEditingExerciseCalories(String(estimated || proportionalCalories));
               }}
