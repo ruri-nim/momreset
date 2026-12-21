@@ -1,4 +1,4 @@
-import { commonFoodCatalog } from "@/lib/common-food-catalog";
+import { commonFoodCatalog, commonFoodName } from "@/lib/common-food-catalog";
 import dishes from "./mfds-dishes.json";
 import { mockFoodSearchResults } from "@/lib/mock-data";
 import type { FoodSearchItem } from "@/types/food";
@@ -41,11 +41,14 @@ function positiveNumber(value: unknown) {
   return parsed && parsed > 0 ? parsed : undefined;
 }
 
+const latteName = /^(?:카페|까페)라[떼테]$/;
+
 function buildSearchVariants(query: string) {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
-  let variants = [trimmed, trimmed.replace(/\s+/g, "")];
+  const compact = trimmed.replace(/\s+/g, "");
+  let variants = unique([commonFoodName(trimmed), trimmed, compact]);
   for (const group of synonymGroups) {
     variants = variants.flatMap((variant) => {
       const matched = group.find((word) => variant.includes(word));
@@ -183,7 +186,9 @@ function mapNutritionItem(item: Record<string, unknown>): FoodSearchItem | null 
   const suggestedGrams = estimate ?? portion;
   return {
     id: `nutrition-${String(item.FOOD_CD ?? rawName)}`,
-    name,
+    name: String(item.FOOD_CD).startsWith("P") && latteName.test(name.replace(/\s+/g, ""))
+      ? name + " (가공식품)"
+      : name,
     calories: toNumber(item.AMT_NUM1) ?? toNumber(item.ENERC) ?? 0,
     protein: toNumber(item.AMT_NUM3) ?? toNumber(item.PROT) ?? 0,
     carbs: toNumber(item.AMT_NUM6) ?? toNumber(item.CHOCDF),
@@ -233,6 +238,11 @@ function matches(item: FoodSearchItem, variants: string[]) {
 
 function score(item: FoodSearchItem, variants: string[]) {
   const name = item.name.replace(/\s+/g, "");
+  if (variants.includes("카페라떼") && !item.id.startsWith("common-") &&
+      (/가루|분말|시럽|캔디|쿠키|케이크|라떼롤|가공식품/.test(name) ||
+       (item.servingSize === "100g" && item.calories >= 200))) {
+    return -name.length;
+  }
   return variants.reduce((best, variant) => {
     const query = variant.replace(/\s+/g, "");
     const representative = item.id.startsWith("nutrition-D1");

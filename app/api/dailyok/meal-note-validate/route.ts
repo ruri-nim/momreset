@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
 import { searchMfdsFoods } from "@/lib/mfds-food-search";
-import { commonFoodCatalog } from "@/lib/common-food-catalog";
+import { commonFoodCatalog, commonFoodName } from "@/lib/common-food-catalog";
 import type { FoodSearchItem } from "@/types/food";
 
 type ValidationRequest = {
@@ -154,7 +154,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "query is required" }, { status: 400 });
     }
 
-    const exact = commonFoodCatalog.find(item => item.name === query);
+    const canonical = commonFoodName(query);
+    const exact = commonFoodCatalog.find(item => item.name === canonical);
     if (exact) return fallbackResult(exact, portionMultiplier);
     const candidates = (await searchMfdsFoods(query)).slice(0, 20);
     const firstCandidate = candidates[0];

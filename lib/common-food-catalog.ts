@@ -1,5 +1,17 @@
 import type { FoodSearchItem } from "@/types/food";
 
+export function commonFoodName(input: string) {
+  const key = input.replace(/\s+/g, "");
+  if (/^(?:아이스|핫|따뜻한|차가운)?(?:[카까]페)?라[떼테]$/.test(key)) return "카페라떼";
+  if (/^(?:아이스|핫|따뜻한|차가운)?아메리카노$/.test(key) || key === "아아") return "아메리카노";
+  if (/^(?:흰밥|쌀밥|공기밥|밥)$/.test(key)) return "흰쌀밥";
+  if (key === "달걀") return "계란";
+  if (/^(계란|달걀)[후프]라이$/.test(key)) return "계란후라이";
+  if (key === "오믈레트" || key === "오믈렛") return "오믈렛";
+  if (key === "핫케이크") return "팬케이크";
+  return commonFoodCatalog.find(item => item.name.replace(/\s+/g, "") === key)?.name ?? input.trim();
+}
+
 function food(
   id: string,
   name: string,

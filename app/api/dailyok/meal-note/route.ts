@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { commonFoodCatalog } from "@/lib/common-food-catalog";
+import { commonFoodCatalog, commonFoodName } from "@/lib/common-food-catalog";
 import { NextResponse } from "next/server";
 
 type MealSection = "아침" | "점심" | "저녁" | "간식";
@@ -52,7 +52,7 @@ function sanitizeFoods(value: unknown) {
     .map((item) => {
       if (!item || typeof item !== "object") return null;
       const food = item as Record<string, unknown>;
-      const query = String(food.query ?? "").trim();
+      const query = commonFoodName(String(food.query ?? ""));
 
       if (!query) return null;
 
@@ -94,7 +94,7 @@ function parseList(note: string): ParsedMeal[] {
       .flatMap(part => {
         const words = part.split(/\s+/);
         if (knownFoods.has(words.join(""))) return [words.join("")];
-        return words.every(word => knownFoods.has(word)) ? words : [part];
+        return words.every(word => knownFoods.has(commonFoodName(word))) ? words : [part];
       });
     const foods = parts.map(part => {
       const amount = part.match(/(\d+(?:\.\d+)?|한|두|세|반)\s*(개|잔|공기|그릇|인분|그램|g|ml)$/i);
