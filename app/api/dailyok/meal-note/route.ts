@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { commonFoodCatalog, commonFoodName } from "@/lib/common-food-catalog";
+import dishes from "@/lib/mfds-dishes.json";
 import { NextResponse } from "next/server";
 
 type MealSection = "아침" | "점심" | "저녁" | "간식";
@@ -80,8 +81,47 @@ function sanitizeFoods(value: unknown) {
 // Only handle unambiguous lists here. Leave exclusions and copy/skip notes to
 // the interpreter or the app's existing parser.
 const knownFoods = new Set(commonFoodCatalog.map(item => item.name.replace(/\s/g, "")));
+for (const dish of dishes) {
+  for (const name of dish.FOOD_NM_KR.split("_")) {
+    const key = name.replace(/\s/g, "");
+    if (key.length > 1) knownFoods.add(key);
+  }
+}
 
-function parseList(note: string): ParsedMeal[] {
+function splitFoodList(part: string, recent: Set<string>) {
+  const words = part.split(/\s+/);
+  const result: string[] = [];
+  let pending: string[] = [];
+  for (let i = 0; i < words.length;) {
+    let end = Math.min(i + 5, words.length);
+    for (; end > i; end--) {
+      const key = commonFoodName(words.slice(i, end).join("")).replace(/\s/g, "");
+      if (knownFoods.has(key) || recent.has(key)) break;
+    }
+    if (end === i) {
+      pending.push(words[i++]);
+      continue;
+    }
+    // Keep modifiers and amounts with the corresponding food.
+    const phrase = [...pending, ...words.slice(i, end)];
+    pending = [];
+    for (const size of [1, 2]) {
+      const amount = words.slice(end, end + size).join("");
+      if (/^(?:\d+(?:\.\d+)?|한|두|세|반)(?:개|잔|공기|그릇|인분|그램|g|ml)$/i.test(amount)) {
+        phrase.push(amount);
+        end += size;
+        break;
+      }
+    }
+    result.push(phrase.join(" "));
+    i = end;
+  }
+  if (pending.length) result.push(pending.join(" "));
+  return result.length > 1 ? result : [part];
+}
+
+function parseList(note: string, recentFoods: string[]): ParsedMeal[] {
+  const recent = new Set(recentFoods.map(name => name.replace(/\s/g, "")));
   if (/어제|빼고|제외|없이|건너|안\s*먹|패스|굶|생략|거름|공복|금식|먹지|\d\/\d/.test(note)) return [];
   const sections = [...note.matchAll(/(아침|점심|저녁|간식)(?:으로는|으로|에는|엔|은|는)?\s*[:=-]?/g)];
   const meals: ParsedMeal[] = [];
@@ -91,11 +131,7 @@ function parseList(note: string): ParsedMeal[] {
       .replace(/((?:\d+(?:\.\d+)?|한|두|세|반)\s*(?:개|잔|공기|그릇|인분|그램|g|ml))\s+(?=[가-힣a-z])/gi, "$1,")
       .split(/[,，、+&/\n]|\s+그리고\s+|하고\s+/)
       .map(s => s.trim()).filter(Boolean)
-      .flatMap(part => {
-        const words = part.split(/\s+/);
-        if (knownFoods.has(words.join(""))) return [words.join("")];
-        return words.every(word => knownFoods.has(commonFoodName(word))) ? words : [part];
-      });
+      .flatMap(part => splitFoodList(part, recent));
     const foods = parts.map(part => {
       const amount = part.match(/(\d+(?:\.\d+)?|한|두|세|반)\s*(개|잔|공기|그릇|인분|그램|g|ml)$/i);
       if (!amount) return { query: part };
@@ -168,7 +204,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "note is required" }, { status: 400 });
     }
 
-    const list = parseList(trimmedNote);
+    const list = parseList(trimmedNote, sanitizedRecentFoods);
     if (list.length && list.every(meal => meal.foods.every(food => !/\s/.test(food.query)))) {
       return NextResponse.json({ meals: list, source: "list" });
     }

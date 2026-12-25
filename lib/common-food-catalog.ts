@@ -41,6 +41,13 @@ function food(
 // A compact offline safety net. Calories and nutrients are representative values,
 // while the recorded amount remains editable before saving.
 export const commonFoodCatalog: FoodSearchItem[] = [
+  // MFDS D212-549000000-0156 and D303-162000000-0001, per 100 g.
+  { id: "common-buffalo-wings", name: "버팔로윙", calories: 207, protein: 22.98,
+    servingSize: "100g", suggestedServingGrams: 140, suggestedServingLabel: "약 4조각", hydrationFriendly: false },
+  food("pho", "쌀국수", 53, 2.6, 9.18, 0.7, 100, 600, "1그릇", true),
+  // Representative estimate from the local MFDS cheese bread group.
+  { id: "common-cheese-bread", name: "치즈빵", calories: 333, protein: 8.33,
+    servingSize: "100g", suggestedServingGrams: 120, suggestedServingLabel: "예상 1회분", hydrationFriendly: false },
   food("oriental-melon", "참외", 31, 1.0, 7.3, 0.1, 100, 300, "1개"),
   food("banana", "바나나", 77, 1.1, 20.0, 0.2, 100, 100, "1개"),
   food("apple", "사과", 57, 0.2, 15.0, 0.1, 100, 250, "1개"),
